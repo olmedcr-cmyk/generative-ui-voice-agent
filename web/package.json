@@ -1,0 +1,36 @@
+{
+  "name": "generative-ui-voice-agent-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@elevenlabs/react": "^1.23.0",
+    "@openuidev/react-ui": "^0.18.9",
+    "lucide-react": "^1.75.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "thinking-orbs": "^0.3.2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  },
+  "description": "Generative UI for voice agents: an ElevenLabs customer support agent whose screen draws interactive cards from tool calls.",
+  "keywords": [
+    "generative-ui",
+    "voice-agent",
+    "elevenlabs",
+    "conversational-ai",
+    "customer-support",
+    "ai-agent",
+    "react"
+  ]
+}

@@ -1,0 +1,21 @@
+name = "novamart-mock-backend"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# Web de soporte (web): compilar con `npm run build` antes de desplegar.
+[assets]
+directory = "../web/dist"
+# ASSETS deja que el Worker sirva la misma web en /es (versión en español).
+binding = "ASSETS"
+
+# Base de datos de NovaMart (datos ficticios): clientes, pedidos, catálogo y registro de cambios.
+[[d1_databases]]
+binding = "DB"
+database_name = "novamart"
+database_id = "b8021f93-d86e-491f-85d0-ec41144c2476"
+
+# Vídeos de la demo (demasiado grandes para los archivos estáticos del Worker). Se sirven en /media/<nombre>.
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "novamart-media"

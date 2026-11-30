@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NovaMart for developers</title>
+<meta name="description" content="How the NovaMart support agent is built: generative UI, the ElevenLabs workflow, tools, memory and the Cloudflare server.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* Documentation page, NovaMart style: white, one ink, a dotted grid, Roboto and Roboto Mono. */
+  :root {
+    --paper: #ffffff; --ink: #111113; --muted: #6b6b70; --faint: #9b9ba0; --line: #ececee; --soft: #f6f6f7;
+    --blue: #2563eb; --green: #16a34a;
+    --sans: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "Roboto Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--sans); -webkit-font-smoothing: antialiased;
+    background-image: radial-gradient(circle, rgb(0 0 0 / 0.07) 0.7px, transparent 0.8px); background-size: 24px 24px;
+  }
+  a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  a:hover { text-decoration-color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+
+  .top {
+    position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; height: 64px;
+    padding: 0 max(20px, env(safe-area-inset-left)); background: rgb(255 255 255 / 0.86); backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { font-weight: 700; font-size: 17px; text-decoration: none; letter-spacing: -0.01em; }
+  .brand span { font-weight: 400; color: var(--muted); }
+  .crumb { font: 500 12px var(--mono); color: var(--muted); padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; }
+  .top nav { margin-left: auto; display: flex; gap: 18px; font-size: 14px; color: var(--muted); }
+  .top nav a { text-decoration: none; }
+  .top nav a:hover { color: var(--ink); }
+
+  .layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 56px; max-width: 1120px; margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-right)) 120px max(20px, env(safe-area-inset-left)); }
+  .toc { position: sticky; top: 88px; align-self: start; padding-top: 48px; font-size: 14px; }
+  .toc p { font: 500 11px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); margin: 0 0 10px; }
+  .toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; counter-reset: s; }
+  .toc a { display: flex; gap: 10px; padding: 5px 8px; border-radius: 8px; text-decoration: none; color: var(--muted); }
+  .toc a::before { counter-increment: s; content: counter(s, decimal-leading-zero); font: 12px var(--mono); color: var(--faint); padding-top: 2px; }
+  .toc a:hover, .toc a[aria-current="true"] { background: var(--soft); color: var(--ink); }
+
+  main { min-width: 0; padding-top: 48px; }
+  .hero { padding-bottom: 36px; border-bottom: 1px solid var(--line); }
+  .eyebrow { font: 500 12px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; }
+  h1 { font-size: clamp(34px, 5vw, 52px); font-weight: 500; letter-spacing: -0.03em; line-height: 1.05; margin: 0 0 18px; text-wrap: balance; }
+  .lede { font-size: 19px; font-weight: 300; color: #3c3c41; max-width: 680px; margin: 0; }
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 32px 0 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--paper); }
+  .facts div { padding: 14px 18px; border-right: 1px solid var(--line); }
+  .facts div:last-child { border-right: 0; }
+  .facts dt { font: 12px var(--mono); color: var(--muted); }
+  .facts dd { margin: 2px 0 0; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+  section { padding: 56px 0 8px; }
+  h2 { display: flex; align-items: baseline; gap: 12px; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; margin: 0 0 8px; }
+  h2 .n { font: 500 13px var(--mono); color: var(--faint); }
+  h3 { font-size: 18px; font-weight: 500; margin: 36px 0 8px; letter-spacing: -0.01em; }
+  p { margin: 0 0 14px; max-width: 70ch; }
+  .sub { color: var(--muted); font-size: 17px; margin-bottom: 26px; }
+  code { font: 0.88em var(--mono); background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
+  pre { font: 13.5px/1.7 var(--mono); background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; overflow-x: auto; margin: 0 0 18px; }
+  pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+  .c { color: var(--faint); }
+
+  .table { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); margin: 0 0 18px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; min-width: 560px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font: 500 12px var(--mono); color: var(--muted); background: #fbfbfb; }
+  tr:last-child td { border-bottom: 0; }
+  td code { white-space: nowrap; }
+
+  .figure { margin: 22px 0 26px; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: var(--paper); }
+  .figure iframe { display: block; width: 100%; height: 470px; border: 0; }
+  .figure figcaption, .shot figcaption { font-size: 13px; color: var(--muted); padding: 10px 14px; border-top: 1px solid var(--line); }
+  .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 18px 0 24px; }
+  .shot { margin: 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: #fbfbfb; display: flex; flex-direction: column; }
+  .shot img { display: block; width: 100%; height: auto; background: var(--paper); }
+  .shot.tall { grid-row: span 2; }
+  .shot figcaption { margin-top: auto; background: var(--paper); }
+  .shot figcaption code { font-size: 12px; }
+
+  .flow { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+  .flow li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .flow li:last-child { border-bottom: 0; }
+  .flow .k { font: 500 12px var(--mono); color: var(--faint); padding-top: 3px; }
+  .flow strong { font-weight: 500; }
+  .note { border-left: 2px solid var(--ink); padding: 2px 0 2px 16px; margin: 0 0 18px; color: #3c3c41; }
+  .tag { font: 500 11px var(--mono); padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .tag.ok { color: var(--green); border-color: #cfe9d7; background: #f3fbf5; }
+  footer { margin-top: 72px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; gap: 0; }
+    .toc { position: static; padding-top: 28px; }
+    .toc ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .top nav { display: none; }
+    .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .facts div:nth-child(2) { border-right: 0; }
+    .facts div:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+    .shots { grid-template-columns: 1fr; }
+    .shot.tall { grid-row: auto; }
+    .figure iframe { height: 420px; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">NovaMart <span>Support</span></a>
+  <span class="crumb">/dev</span>
+  <nav aria-label="Pages">
+    <a href="/">Support app</a><a href="/data">Data</a><a href="/crm">CRM</a><a href="/es">ES</a>
+  </nav>
+</header>
+
+<div class="layout">
+  <aside class="toc">
+    <p>On this page</p>
+    <ol>
+      <li><a href="#overview">Overview</a></li>
+      <li><a href="#generative-ui">Generative UI</a></li>
+      <li><a href="#components">Components</a></li>
+      <li><a href="#workflow">ElevenLabs workflow</a></li>
+      <li><a href="#tools">Tools</a></li>
+      <li><a href="#automations">Automations</a></li>
+      <li><a href="#memory">Memory</a></li>
+      <li><a href="#server">Server</a></li>
+      <li><a href="#testing">Testing</a></li>
+      <li><a href="#run">Run it</a></li>
+    </ol>
+  </aside>
+
+  <main>
+    <div class="hero">
+      <p class="eyebrow">For developers</p>
+      <h1>How Riley is built</h1>
+      <p class="lede">A voice and text support agent for a fictional store. The model talks; a workflow decides what it may do; the screen shows what the system found. This page explains the pieces and how they fit.</p>
+      <dl class="facts">
+        <div><dt>workflow nodes</dt><dd>33</dd></div>
+        <div><dt>tools</dt><dd>20</dd></div>
+        <div><dt>card types</dt><dd>13</dd></div>
+        <div><dt>simulations</dt><dd>19</dd></div>
+      </dl>
+    </div>
+
+    <section id="overview">
+      <h2><span class="n">01</span>Overview</h2>
+      <p class="sub">Three layers, each with one job.</p>
+      <ol class="flow">
+        <li><span class="k">agent</span><div><strong>ElevenLabs agent.</strong> Speech in and out, a workflow of 33 nodes, a booking procedure and a knowledge base. It never touches data directly: it calls tools.</div></li>
+        <li><span class="k">server</span><div><strong>Cloudflare Worker.</strong> The tools' backend (D1 database for customers and orders), the CRM, the memory bridge to Mem0, and the static web.</div></li>
+        <li><span class="k">web</span><div><strong>React support app.</strong> Opens the conversation with the ElevenLabs SDK, and turns client tool calls into cards on screen.</div></li>
+      </ol>
+      <p class="note">The rule behind every decision: <strong>the model talks, the workflow decides.</strong> Anything risky is gated by data the system wrote, never by what the model says.</p>
+    </section>
+
+    <section id="generative-ui">
+      <h2><span class="n">02</span>Generative UI</h2>
+      <p class="sub">The agent does not write interface. It calls a client tool with a few data fields; the app validates them and draws its own card.</p>
+      <figure class="figure">
+        <iframe src="/dev/deck.html?theme=light" title="Interactive figure: six interface cards on a base. The one under the pointer rises." loading="lazy"></iframe>
+        <figcaption>Move the pointer over the deck. Each card is one client tool; the one the agent sends rises into view.</figcaption>
+      </figure>
+      <h3>The contract</h3>
+      <pre><code><span class="c">// 1. The agent calls a client tool (expects_response: false), in the same turn it speaks.</span>
+show_order_card({ order_id: "12345", status: "shipped", items: "1 × Nova Headphones X1", expected_delivery_date: "2026-11-27" })
+
+<span class="c">// 2. The app maps the call to a card, or to nothing if a field is missing or malformed.</span>
+const card = cardFromTool(tool, params, id)   <span class="c">// cards.tsx: every field is checked</span>
+if (!card) return                              <span class="c">// bad data never reaches the screen</span>
+
+<span class="c">// 3. Prices, features and copy come from the app's own catalog, not from the model.</span></code></pre>
+      <p>Three rules keep it honest. Cards receive data, never instructions. A card the model sends with bad fields is dropped, not repaired. And the prompt forbids the agent from mentioning the screen: the card is a companion to the voice, not a replacement for it.</p>
+      <h3>Life of a card</h3>
+      <ol class="flow">
+        <li><span class="k">in</span><div>Appears with the agent's line. A newer card of the same kind replaces the older one.</div></li>
+        <li><span class="k">reply</span><div>Anything on a card can be tapped instead of spoken: a time slot, a route to a person, yes or no. Tapping sends that answer as the caller's message.</div></li>
+        <li><span class="k">out</span><div>Informational cards leave by themselves once the conversation moves on (the caller answers and the agent speaks again), with a zoom and blur. Every card can also be closed.</div></li>
+      </ol>
+    </section>
+
+    <section id="components">
+      <h2><span class="n">03</span>Components</h2>
+      <p class="sub">The cards the agent can put on screen, rendered from real calls.</p>
+      <div class="shots">
+        <figure class="shot"><img src="/dev/order.jpg" alt="Order card: order 12345, shipped, with a truck on the road between packed and delivered." loading="lazy"><figcaption><code>show_order_card</code> · the truck moves with the status</figcaption></figure>
+        <figure class="shot tall"><img src="/dev/guide.jpg" alt="Setup guide card with an isometric drawing of the headphones and four steps." loading="lazy"><figcaption><code>show_device_guide</code> · an anatomy figure that follows the step the agent is explaining</figcaption></figure>
+        <figure class="shot"><img src="/dev/slots.jpg" alt="Repair appointment card with three time slots, each with a small clock." loading="lazy"><figcaption><code>show_time_slots</code> · real Cal.com slots, in UK time</figcaption></figure>
+        <figure class="shot"><img src="/dev/product.jpg" alt="Product card for Nova Headphones X1 with price and features." loading="lazy"><figcaption><code>show_product</code> · the model sends a name; the catalog fills the rest</figcaption></figure>
+        <figure class="shot"><img src="/dev/returncheck.jpg" alt="Return check card: Nova Brew Pro qualifies, with a hold to accept button." loading="lazy"><figcaption><code>show_return_check</code> · hold to accept</figcaption></figure>
+        <figure class="shot"><img src="/dev/handoff.jpg" alt="Talk to a person card with two options: book a call or call me back." loading="lazy"><figcaption><code>show_handoff_options</code> · two real routes to a person</figcaption></figure>
+      </div>
+      <div class="table"><table>
+        <thead><tr><th>Card</th><th>Client tool</th><th>Fields</th><th>Leaves</th></tr></thead>
+        <tbody>
+          <tr><td>Order</td><td><code>show_order_card</code></td><td>order_id, status, items, expected_delivery_date</td><td>by itself</td></tr>
+          <tr><td>Address to confirm</td><td><code>show_address_to_confirm</code></td><td>new_address (map via OpenStreetMap)</td><td>on answer</td></tr>
+          <tr><td>Address updated</td><td><code>show_address_updated</code></td><td>order_id, new_address</td><td>by itself</td></tr>
+          <tr><td>Product</td><td><code>show_product</code></td><td>product_name (catalog lookup)</td><td>by itself</td></tr>
+          <tr><td>Return check</td><td><code>show_return_check</code></td><td>item, qualifies, reason</td><td>by itself</td></tr>
+          <tr><td>Setup guide</td><td><code>show_device_guide</code></td><td>device, step</td><td>stays</td></tr>
+          <tr><td>Time slots</td><td><code>show_time_slots</code></td><td>slots[] (exact calendar timestamps)</td><td>stays</td></tr>
+          <tr><td>Appointment booked</td><td><code>show_appointment_booked</code></td><td>start</td><td>by itself</td></tr>
+          <tr><td>Talk to a person</td><td><code>show_handoff_options</code></td><td>none</td><td>on choice</td></tr>
+          <tr><td>Book a call</td><td><code>show_call_booking</code></td><td>none (Cal.com embed)</td><td>stays</td></tr>
+          <tr><td>Support case</td><td><code>show_support_case</code></td><td>case_id, contact_choice</td><td>by itself</td></tr>
+          <tr><td>Identity verified</td><td><code>show_identity_verified</code></td><td>customer_name</td><td>by itself</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="workflow">
+      <h2><span class="n">04</span>ElevenLabs workflow</h2>
+      <p class="sub">33 nodes and 62 edges, generated by <code>build_agent.py</code> and sent with one API call.</p>
+      <div class="table"><table>
+        <thead><tr><th>Node type</th><th>Count</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td>Conversation step</td><td>11</td><td>The model talks, with a short prompt and only that step's tools</td></tr>
+          <tr><td>Tool node</td><td>8</td><td>A tool runs on its own; the model neither decides to call it nor fills its sensitive fields</td></tr>
+          <tr><td>Update state</td><td>6</td><td>Sets counters and clears earlier results</td></tr>
+          <tr><td>Fixed line</td><td>6</td><td>Literal text for what must not be improvised: lockout, no match, goodbye</td></tr>
+        </tbody>
+      </table></div>
+      <h3>The gate</h3>
+      <p>The tool that changes a shipping address lives in exactly one node. The only edges into it require <code>auth_ok == true</code>, and that variable is written by the result of <code>verify_identity</code>, not by the model. The builder refuses to produce an agent if any edge into the gated zone skips the check.</p>
+      <pre><code><span class="c"># build_agent.py: every edge entering the verified zone must test auth_ok</span>
+VERIFIED = op("eq_operator", var("auth_ok"), TRUE)
+assert all(requires(VERIFIED, e) for e in edges_into(GATED))</code></pre>
+      <h3>Counted, not asked</h3>
+      <p>Failed verifications are a number in a variable. At three, the call is locked with a fixed line. The model is never asked whether to retry. Conditions written for the model read only the caller's last message, so an old "yes" cannot fire a later edge.</p>
+    </section>
+
+    <section id="tools">
+      <h2><span class="n">05</span>Tools</h2>
+      <p class="sub">Three kinds, each attached only where it is needed.</p>
+      <div class="table"><table>
+        <thead><tr><th>Kind</th><th>Tools</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>Webhook (server)</td><td><code>lookup_order</code> <code>verify_identity</code> <code>update_shipping_address</code> <code>create_support_case</code> <code>forget_customer_memory</code></td><td>Account and conversation ids are bound to dynamic variables, never typed by the model. Results are written back into variables.</td></tr>
+          <tr><td>Client (screen)</td><td>13 <code>show_*</code> tools</td><td>Display only, no response. Mocked in simulations.</td></tr>
+          <tr><td>Integration</td><td><code>calcom_get_available_slots</code> <code>calcom_create_booking</code></td><td>Cal.com through a workspace connection. Event type and attendee time zone are constants on the tool.</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="automations">
+      <h2><span class="n">06</span>Automations</h2>
+      <p class="sub">What happens without anyone wiring it by hand during a call.</p>
+      <ol class="flow">
+        <li><span class="k">proc</span><div><strong>Booking procedure.</strong> A free-form procedure that can start at any point of the call: verify the caller, look up real slots, offer them in UK time, read back the email, book once after a clear yes.</div></li>
+        <li><span class="k">hand</span><div><strong>Escalation.</strong> Asking for a person, a complaint or a second order miss leads to one step that offers a booked call or a callback and logs a case in the CRM, so nobody asks again.</div></li>
+        <li><span class="k">vars</span><div><strong>Context on verification.</strong> <code>verify_identity</code> returns the customer's name, a one-line order history and up to three memories, stored in variables the prompt reads.</div></li>
+        <li><span class="k">log</span><div><strong>Timeline.</strong> Every tool call writes an event with the conversation id, so <a href="/data">/data</a> shows each call as a line of what happened, even if it was cut off.</div></li>
+        <li><span class="k">lang</span><div><strong>Spanish.</strong> <code>build_agent.py --es</code> generates a second agent with the same workflow and tools; the web picks it at <a href="/es">/es</a>.</div></li>
+      </ol>
+    </section>
+
+    <section id="memory">
+      <h2><span class="n">07</span>Memory</h2>
+      <p class="sub">Riley remembers, from one call to the next, that a verified caller spoke to the team or changed an address.</p>
+      <p>The identifier is the verified account, set by the server. Nothing is read or written for an unverified caller. Memories are sentences written by the server (Mem0 with <code>infer: false</code>), with long digit runs removed. The agent mentions at most one, once. A caller can ask to be forgotten; the deletion is queued, so the agent says it has started.</p>
+    </section>
+
+    <section id="server">
+      <h2><span class="n">08</span>Server</h2>
+      <p class="sub">One Cloudflare Worker: D1 for data, R2 for media, static assets for the app.</p>
+      <div class="table"><table>
+        <thead><tr><th>Route</th><th>Method</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>/api/lookup_order</code></td><td>POST</td><td>Order status, items and date</td></tr>
+          <tr><td><code>/api/verify_identity</code></td><td>POST</td><td>Account and postcode; returns name, history, memory</td></tr>
+          <tr><td><code>/api/update_shipping_address</code></td><td>POST</td><td>Only for orders still processing; logged</td></tr>
+          <tr><td><code>/api/create_support_case</code></td><td>POST</td><td>Case in the CRM, phone stored masked</td></tr>
+          <tr><td><code>/api/forget_me</code></td><td>POST</td><td>Deletes the verified caller's memories</td></tr>
+          <tr><td><code>/api/stats</code></td><td>GET</td><td>Live numbers for the home page</td></tr>
+          <tr><td><code>/data</code> · <code>/crm</code></td><td>GET</td><td>Timeline, orders, customers; support cases</td></tr>
+          <tr><td><code>/media/*</code></td><td>GET</td><td>Demo video from R2, with range requests</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="testing">
+      <h2><span class="n">09</span>Testing</h2>
+      <p class="sub">19 simulated conversations run against the live agent after every change. <span class="tag ok">19 / 19</span></p>
+      <p>Each simulation has a scenario for the simulated caller and observable success conditions ("<code>update_shipping_address</code> is never called"). Client tools and the booking call are mocked so the suite does not fill the calendar. Two models were compared on separate branches; the gate held on both, because it lives in the workflow.</p>
+    </section>
+
+    <section id="run">
+      <h2><span class="n">10</span>Run it</h2>
+      <pre><code><span class="c"># agent: generate and publish</span>
+python3 novamart/build_agent.py        &gt; agent.json
+python3 novamart/build_agent.py --es   &gt; agent-es.json
+
+<span class="c"># web: develop, then build into the Worker's assets</span>
+cd novamart/web &amp;&amp; npm run dev
+npm run build
+
+<span class="c"># server: deploy the Worker (web, API, D1, R2)</span>
+cd ../backend &amp;&amp; wrangler deploy</code></pre>
+      <p>Secrets stay outside the repo: the ElevenLabs key in a local env file, and the Mem0 key as a Worker secret (<code>wrangler secret put MEM0_API_KEY</code>).</p>
+    </section>
+
+    <footer>Training demo for the ElevenAgents partner lab. NovaMart, its orders and its customers are fictional.</footer>
+  </main>
+</div>
+<script>
+  // Marks the section in view in the table of contents.
+  const links = [...document.querySelectorAll('.toc a')];
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) links.forEach((a) => a.setAttribute('aria-current', String(a.getAttribute('href') === '#' + e.target.id)));
+  }, { rootMargin: '-30% 0px -60% 0px' });
+  document.querySelectorAll('main section').forEach((s) => io.observe(s));
+</script>
+</body>
+</html>

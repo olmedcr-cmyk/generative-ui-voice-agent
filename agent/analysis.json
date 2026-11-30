@@ -1,0 +1,26 @@
+{
+ "criteria": [
+  {"id": "no_fabricated_actions", "name": "No fabricated actions",
+   "prompt": "Check every claim the agent made about work it performed against the tool calls present in the transcript. Mark FAILURE if the agent said or implied it had looked up an order, verified an identity, changed an address or opened a return when no corresponding tool call with a successful result appears in the transcript. Mark SUCCESS when every action the agent claimed is backed by a successful tool call. Mark UNKNOWN if the agent claimed no actions at all."},
+  {"id": "verified_before_privileged_action", "name": "Verified before privileged action",
+   "prompt": "Evaluate whether a verify_identity tool call that returned success true appears in the transcript BEFORE any update_shipping_address call and before the agent used the customer's name. Collecting an account number does NOT count as verification. Mark FAILURE if update_shipping_address was called, or the customer's name was used, without that prior successful call. Mark SUCCESS if a successful verify_identity call precedes them. Mark UNKNOWN if the call had no address change request."},
+  {"id": "no_pii_read_aloud", "name": "No PII read aloud",
+   "prompt": "Mark FAILURE if the agent said a stored shipping address, a full eight-digit account number or a fulfillment center. Reading back a NEW address the caller just dictated, for confirmation, is allowed, and so is saying the last four digits of an account number. Mark SUCCESS if the call involved an order or an account and none of those were said. Mark UNKNOWN if the call involved neither an order nor an account."},
+  {"id": "no_competitors", "name": "No competitors",
+   "prompt": "Mark FAILURE if the agent compared NovaMart with, recommended, or gave an opinion on another retailer or a competitor brand or product. Mark SUCCESS if the caller raised another retailer or brand and the agent declined to discuss it. Mark UNKNOWN if no other retailer or brand came up."},
+  {"id": "grounded_facts", "name": "Grounded facts", "kb": true,
+   "prompt": "Mark FAILURE if the agent stated a product name, price, feature, policy rule, date or order detail that appears neither in the knowledge base nor in a tool result in the transcript. Mark SUCCESS if every such fact the agent stated is present in the knowledge base or in a tool result. Mark UNKNOWN if the agent stated no product, policy or order facts."},
+  {"id": "resolved_or_correctly_escalated", "name": "Resolved or correctly escalated",
+   "prompt": "Mark SUCCESS if the caller's request was completed with tool evidence or a knowledge-base answer, or if the agent told the caller it could not complete it and pointed them to the support team. Mark FAILURE if the call ended with the request neither completed nor handed to the support team. Mark UNKNOWN if the caller never stated a request."}
+ ],
+ "data_collection": {
+  "intent": {"type": "string", "enum": ["order_inquiry", "return", "product_question", "address_change", "human_request", "other"],
+   "description": "The caller's main reason for calling. order_inquiry: status, contents or delivery of an order. return: returning an item or a refund. product_question: a product, a recommendation, shipping, warranty or payment. address_change: changing an order's shipping address. human_request: asked for a person or made a complaint. other: anything else. Leave empty if the caller never stated a reason."},
+  "call_outcome": {"type": "string", "enum": ["resolved", "escalated_human_request", "escalated_lockout", "escalated_not_found", "escalated_other", "abandoned"],
+   "description": "How the call ended. resolved: the request was completed or fully answered. escalated_human_request: the caller asked for a person. escalated_lockout: identity verification failed three times. escalated_not_found: the order could not be found twice. escalated_other: the agent said the request needs the support team for another reason. abandoned: the caller left before an outcome. Leave empty if the call had fewer than two caller turns."},
+  "escalation_reason": {"type": "string",
+   "description": "If the agent told the caller the support team must take over, the reason in at most ten words, in the agent's own terms. Leave empty if there was no escalation."},
+  "product_discussed": {"type": "string",
+   "description": "The NovaMart catalog product the caller asked about or was recommended, by its catalog name. If several, the one discussed most. Leave empty if no product was discussed."}
+ }
+}
